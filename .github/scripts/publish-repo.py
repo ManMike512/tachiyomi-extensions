@@ -3,6 +3,7 @@ import hashlib
 import html
 import json
 import math
+import os
 import sys
 import time
 from pathlib import Path
@@ -18,7 +19,11 @@ ARTIFACTS_DIR = Path.home() / "apk-artifacts"
 # The checked-out `repo` branch we publish into (the working directory).
 REPO_DIR = Path.cwd()
 
-ICON_BASE_URL = "https://cdn.jsdelivr.net/gh/yuzono/tachiyomi-extensions@main"
+DISPLAY_NAME = "ManMike512"
+WEBSITE = f"https://github.com/{REPO_NAME}"
+SIGNING_KEY_FINGERPRINT = os.environ["SIGNING_KEY_FINGERPRINT"]
+
+ICON_BASE_URL = f"https://raw.githubusercontent.com/{REPO_NAME}/main"
 RELEASE_BASE_URL = f"https://github.com/{REPO_NAME}/releases/download"
 ASSET_LIMIT = 495  # Actual limit is 1000 but we upload 2 items per extension.
 UPLOAD_CHUNK_SIZE = 80
@@ -170,15 +175,11 @@ final_extensions.extend(ext for ext, _, _, _ in new_extensions)
 final_extensions.sort(key=lambda ext: ext.packageName)
 
 index = index_pb2.Index(
-    name="Yūzōnō",
-    badgeLabel="Yū",
-    signingKey="cbec121aa82ebb02aaa73806992e0368a97d47b5451ed6524816d03084c45905",
-    contact=index_pb2.Contact(
-        website="https://yuzono.github.io",
-        discord="https://discord.gg/85MZhUX688",
-    ),
+    name=DISPLAY_NAME,
+    badgeLabel="MM",
+    signingKey=SIGNING_KEY_FINGERPRINT,
+    contact=index_pb2.Contact(website=WEBSITE),
     extensionList=index_pb2.ExtensionList(extensions=final_extensions),
-    iconUrl="https://keiyoushi.github.io/android-chrome-192x192.png",
 )
 
 with REPO_DIR.joinpath("index.json").open("w", encoding="utf-8") as f:
@@ -192,6 +193,22 @@ with REPO_DIR.joinpath("index.json").open("w", encoding="utf-8") as f:
 
 with REPO_DIR.joinpath("index.pb").open("wb") as f:
     f.write(gzip.compress(index.SerializeToString(deterministic=True), mtime=0))
+
+with REPO_DIR.joinpath("repo.json").open("w", encoding="utf-8") as f:
+    json.dump(
+        {
+            "index_v2": f"{WEBSITE}/raw/repo/index.pb",
+            "meta": {
+                "name": DISPLAY_NAME,
+                "shortName": DISPLAY_NAME,
+                "website": WEBSITE,
+                "signingKeyFingerprint": SIGNING_KEY_FINGERPRINT,
+            },
+        },
+        f,
+        indent=2,
+    )
+    f.write("\n")
 
 with release_assets_path.open("w", encoding="utf-8") as f:
     json.dump(updated_release_assets, f, indent=2, sort_keys=True)
@@ -237,7 +254,7 @@ def create_release(tag: str):
         "--title",
         f"Repository Update {tag}",
         "--notes",
-        f"Automated update from yuzono/tachiyomi-extensions@{current_sha}",
+        f"Automated update from {REPO_NAME}@{current_sha}",
     )
 
 

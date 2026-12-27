@@ -82,57 +82,6 @@ jobs:
         run: |
           python ./.github/scripts/generate-build-matrices.py "$BASE_SHA"
 
-  build:
-    name: Populate Gradle cache
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout main branch
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Java
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          java-version: 25
-          distribution: temurin
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-read-only: false
-
-      - name: Build and lint shared modules
-        run: |
-          MODULES=(":core")
-          for dir in lib lib-multisrc; do
-            for build_file in "$dir"/*/build.gradle.kts; do
-              MODULES+=(":${dir}:$(basename "$(dirname "$build_file")")")
-            done
-          done
-
-          # One extension, so that what only extension builds need is cached too
-          extension=$(find src -mindepth 2 -maxdepth 2 -type d | sort | head -n 1)
-          MODULES+=(":${extension//\//:}")
-
-          # Extensions with their own dependencies or unit tests, so that PR builds find those cached too
-          for dir in src/*/*; do
-            if [ -d "$dir/test" ] || grep -qE '^\s*(implementation|compileOnly|api)\(("|libs\.)' "$dir/build.gradle.kts"; then
-              MODULES+=(":${dir//\//:}")
-            fi
-          done
-
-          TASKS=()
-          for module in "${MODULES[@]}"; do
-            TASKS+=("${module}:assembleRelease" "${module}:lintRelease")
-            dir="${module#:}"
-            if [ "$module" = ":core" ] || [ -d "${dir//://}/test" ]; then
-              TASKS+=("${module}:testDebugUnitTest")
-            fi
-          done
-          ./gradlew "${TASKS[@]}"
-
   build-extensions:
     name: Build extensions (${{ matrix.chunk.number }})
     needs: prepare
@@ -156,7 +105,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-read-only: true
+          cache-read-only: false
 
       - name: Prepare signing key
         run: |
@@ -177,7 +126,6 @@ jobs:
 
       - name: Upload APKs (${{ matrix.chunk.number }})
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: "github.repository == 'yuzono/tachiyomi-extensions'"
         with:
           name: "individual-apks-${{ matrix.chunk.number }}"
           path: |
@@ -190,27 +138,23 @@ jobs:
         if: always()
         run: rm signingkey.jks
 
-  mirror:
-    name: Mirror Sync
-    needs: build-extensions
-    if: ${{ !cancelled() }}
-    uses: $/.github/workflows/codeberg_mirror.yml
-    secrets:
-      CODEBERG_SSH: ${{ secrets.CODEBERG_SSH }}
-
   publish:
     name: Publish extension repo
     needs: [prepare, build-extensions]
-    # Run whenever there's anything to publish, new/changed builds OR only deletions
+    # Run whenever there's anything to publish, new/changed builds OR only deletions.
+    # A full rebuild also publishes without extensions, which creates the initial index.
     if: >-
       always() &&
-      github.repository == 'yuzono/tachiyomi-extensions' &&
+      github.repository == 'ManMike512/tachiyomi-extensions' &&
+      github.ref == 'refs/heads/main' &&
       needs.prepare.result == 'success' &&
       needs.build-extensions.result != 'failure' &&
       needs.build-extensions.result != 'cancelled' &&
-      needs.prepare.outputs.delete != '[]'
+      (needs.prepare.outputs.delete != '[]' || needs.prepare.outputs.full_rebuild == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    permissions:
+      contents: write
     steps:
       - name: Download APK artifacts
         if: needs.build-extensions.result == 'success'
@@ -218,73 +162,48 @@ jobs:
         with:
           path: ~/apk-artifacts
 
-      - name: Checkout ${{ github.ref_name }} branch
+      - name: Checkout main branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.ref_name }}
-          path: ${{ github.ref_name }}
+          path: main
           persist-credentials: false
 
       - name: Checkout repo branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: yuzono/tachiyomi-repo
-          token: ${{ secrets.BOT_PAT }}
           ref: repo
           path: repo
           persist-credentials: true
 
-      - name: Publish repo
+      - name: Read signing key fingerprint
         env:
-          DELETE: ${{ needs.prepare.outputs.delete }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          ALIAS: ${{ secrets.ALIAS }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
         run: |
-          cd repo
-          python -m pip install --user --upgrade protobuf
-          python ../${{ github.ref_name }}/.github/scripts/publish-apk.py "$DELETE"
-
-      - name: Deploy repo
-        uses: EndBug/add-and-commit@cc9c08ba6c8df3b93a8f2db63e89b98368ae2ae8 # v11
-        with:
-          message: "${{ needs.prepare.outputs.latestCommitMessage }}"
-          cwd: "./repo"
-          # committer_name: github-actions[bot]
-          # committer_email: github-actions[bot]@users.noreply.github.com
-
-      - name: Clean up
-        run: |
-          rm -rf repo
-          curl https://purge.jsdelivr.net/gh/yuzono/tachiyomi-repo@repo/index.min.json
-          curl https://purge.jsdelivr.net/gh/yuzono/tachiyomi-repo@repo/index.json
-          curl https://purge.jsdelivr.net/gh/yuzono/tachiyomi-repo@repo/index.pb
-
-      - name: Checkout repo branch
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: cuong-tran/manga-repo
-          token: ${{ secrets.BOT_PAT }}
-          ref: repo
-          path: repo
-          persist-credentials: true
+          set -o pipefail
+          base64 -d <<< "$SIGNING_KEY" > "$RUNNER_TEMP/signingkey.jks"
+          fingerprint=$(keytool -exportcert -keystore "$RUNNER_TEMP/signingkey.jks" -alias "$ALIAS" \
+            -storepass:env KEY_STORE_PASSWORD | sha256sum | cut -d ' ' -f 1)
+          rm "$RUNNER_TEMP/signingkey.jks"
+          echo "SIGNING_KEY_FINGERPRINT=$fingerprint" >> "$GITHUB_ENV"
 
       - name: Publish and deploy repo
         env:
           COMMIT_MESSAGE: ${{ needs.prepare.outputs.latestCommitMessage }}
           DELETE: ${{ needs.prepare.outputs.delete }}
           FULL_REBUILD: ${{ needs.prepare.outputs.full_rebuild }}
-          GH_TOKEN: ${{ secrets.BOT_PAT }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           cd repo
           python -m pip install --user --upgrade protobuf
-          python -u ../${{ github.ref_name }}/.github/scripts/publish-repo.py "$DELETE" "$GITHUB_SHA" "$FULL_REBUILD"
-          git config user.name "Yūzōnō"
-          git config user.email "yuzono@users.noreply.github.com"
-          git status
+          python -u ../main/.github/scripts/publish-repo.py "$DELETE" "$GITHUB_SHA" "$FULL_REBUILD"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
           if [ -n "$(git status --porcelain)" ]; then
             git add .
             git commit -m "$COMMIT_MESSAGE"
             git push
-            curl https://purge.jsdelivr.net/gh/cuong-tran/manga-repo@repo/index.json
-            curl https://purge.jsdelivr.net/gh/cuong-tran/manga-repo@repo/index.pb
           else
             echo "No changes to commit"
           fi

@@ -13,7 +13,7 @@ LIB_REGEX = re.compile(r"^lib/(?P<lib>\w+)")
 MODULE_REGEX = re.compile(r"^:src:(?P<lang>\w+):(?P<extension>\w+)$")
 PKG_NAME_REGEX = re.compile(r"""pkgName\s*=\s*["']([^"']+)["']""")
 CORE_FILES_REGEX = re.compile(
-    r"^(common/|compiler/|core/|gradle/|build\.gradle\.kts|gradle\.properties|settings\.gradle\.kts|\.github/scripts/(publish-repo\.py|publish-apk\.py|index))"
+    r"^(common/|compiler/|core/|gradle/|build\.gradle\.kts|gradle\.properties|settings\.gradle\.kts|\.github/scripts/(publish-repo\.py|index))"
 )
 
 def run_command(command: str) -> str:
@@ -136,16 +136,10 @@ def resolve_ext(multisrcs: set[str], libs: set[str]) -> set[tuple[str, str]]:
 
     extensions = set()
 
-    for lang in Path("src").iterdir():
-        for extension in lang.iterdir():
-            build_file = extension / "build.gradle.kts"
-            if not build_file.is_file():
-                continue
-
-            content = build_file.read_text("utf-8")
-
-            if regex.search(content):
-                extensions.add((lang.name, extension.name))
+    for build_file in Path("src").glob("*/*/build.gradle.kts"):
+        extension = build_file.parent
+        if regex.search(build_file.read_text("utf-8")):
+            extensions.add((extension.parent.name, extension.name))
 
     return extensions
 
@@ -219,10 +213,11 @@ def get_module_list(ref: str) -> tuple[list[str], list[str], list[str], bool]:
 def get_all_modules(ref: str) -> tuple[list[str], list[str]]:
     modules = []
     deleted = []
-    for lang in Path("src").iterdir():
-        for extension in lang.iterdir():
-            modules.append(f":src:{lang.name}:{extension.name}")
-            deleted.append(resolve_module_suffix(ref, lang.name, extension.name))
+    for build_file in Path("src").glob("*/*/build.gradle.kts"):
+        extension = build_file.parent
+        lang = extension.parent
+        modules.append(f":src:{lang.name}:{extension.name}")
+        deleted.append(resolve_module_suffix(ref, lang.name, extension.name))
     return modules, deleted
 
 

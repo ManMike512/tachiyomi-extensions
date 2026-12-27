@@ -48,7 +48,7 @@ def validate_args(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
         )
 
     path = Path(args.path).resolve()
-    if not (path / "common").is_dir() or not (path / "src").is_dir():
+    if not (path / "common").is_dir():
         parser.error(f"invalid path: '{path}' (not an extension repo directory)")
     args.path = path
 

@@ -1,7 +1,7 @@
 import subprocess
 import time
 
-REPO_NAME = "cuong-tran/manga-repo"
+REPO_NAME = "ManMike512/tachiyomi-extensions"
 RETRY_ATTEMPTS = 4
 RETRY_BASE_DELAY = 60
 

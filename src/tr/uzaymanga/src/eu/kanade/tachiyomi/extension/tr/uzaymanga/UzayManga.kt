@@ -1,7 +1,0 @@
-package eu.kanade.tachiyomi.extension.tr.uzaymanga
-
-import eu.kanade.tachiyomi.multisrc.uzaymanga.UzayManga
-import keiyoushi.annotation.Source
-
-@Source
-abstract class UzayManga : UzayManga()
