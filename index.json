@@ -5,5 +5,29 @@
   "contact": {
     "website": "https://github.com/ManMike512/tachiyomi-extensions"
   },
-  "extensionList": {}
+  "extensionList": {
+    "extensions": [
+      {
+        "name": "Savita Bhabhi Free",
+        "packageName": "eu.kanade.tachiyomi.extension.all.savitabhabhifree",
+        "resources": {
+          "apkUrl": "https://github.com/ManMike512/tachiyomi-extensions/releases/download/fc35d91/tachiyomi-all.savitabhabhifree-v1.6.1.apk",
+          "iconUrl": "https://raw.githubusercontent.com/ManMike512/tachiyomi-extensions/main/src/all/savitabhabhifree/res/mipmap-xxxhdpi/ic_launcher.png",
+          "jarUrl": "https://github.com/ManMike512/tachiyomi-extensions/releases/download/fc35d91/tachiyomi-all.savitabhabhifree-v1.6.1.jar"
+        },
+        "extensionLib": "1.6",
+        "versionCode": "106001",
+        "versionName": "1.6.1",
+        "contentWarning": "CONTENT_WARNING_NSFW",
+        "sources": [
+          {
+            "id": "3163894387602122251",
+            "name": "Savita Bhabhi Free",
+            "language": "all",
+            "homeUrl": "https://www.savitabhabhifree.com"
+          }
+        ]
+      }
+    ]
+  }
 }
