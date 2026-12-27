@@ -1,1 +1,9 @@
-{}
+{
+  "name": "ManMike512",
+  "badgeLabel": "MM",
+  "signingKey": "a291fbaf14aeaa5d93c0ef608fb6477382ed3a89ab72dd77330ad33a3a1567bd",
+  "contact": {
+    "website": "https://github.com/ManMike512/tachiyomi-extensions"
+  },
+  "extensionList": {}
+}
