@@ -27,6 +27,27 @@
             "homeUrl": "https://www.savitabhabhifree.com"
           }
         ]
+      },
+      {
+        "name": "Lgbtics",
+        "packageName": "eu.kanade.tachiyomi.extension.en.lgbtics.manmike512",
+        "resources": {
+          "apkUrl": "https://github.com/ManMike512/tachiyomi-extensions/releases/download/f4b4bcd/tachiyomi-en.lgbtics.manmike512-v1.6.71.apk",
+          "iconUrl": "https://raw.githubusercontent.com/ManMike512/tachiyomi-extensions/main/src/en/lgbtics/res/mipmap-xxxhdpi/ic_launcher.png",
+          "jarUrl": "https://github.com/ManMike512/tachiyomi-extensions/releases/download/f4b4bcd/tachiyomi-en.lgbtics.manmike512-v1.6.71.jar"
+        },
+        "extensionLib": "1.6",
+        "versionCode": "106071",
+        "versionName": "1.6.71",
+        "contentWarning": "CONTENT_WARNING_NSFW",
+        "sources": [
+          {
+            "id": "4306337471481207984",
+            "name": "Lgbtics",
+            "language": "en",
+            "homeUrl": "https://lgbtics.com"
+          }
+        ]
       }
     ]
   }
