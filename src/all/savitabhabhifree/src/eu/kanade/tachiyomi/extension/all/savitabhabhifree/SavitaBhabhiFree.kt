@@ -12,6 +12,7 @@ import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.asJsoup
 import keiyoushi.utils.parseAs
+import okhttp3.CacheControl
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Response
@@ -35,14 +36,17 @@ abstract class SavitaBhabhiFree : KeiSource() {
             if (query.isNotBlank()) addQueryParameter("search", query)
         }
         val totalPages = response.header("X-WP-TotalPages")!!.toInt()
-        return MangasPage(response.parseAs<List<ComicDto>>().map { it.toSManga(baseUrl) }, page < totalPages)
+        val episodes = getEpisodes()
+        val mangas = response.parseAs<List<ComicDto>>().map { it.toSManga(baseUrl, episodes.getValue(it.slug)) }
+        return MangasPage(mangas, page < totalPages)
     }
 
     override suspend fun getMangaByUrl(url: HttpUrl): SManga? {
         if (url.host.removePrefix("www.") != baseUrl.toHttpUrl().host.removePrefix("www.")) return null
         if (url.pathSegments[0] != "comic") return null
         val slug = url.pathSegments.getOrNull(1) ?: return null
-        return getComic(slug)?.toSManga(baseUrl)?.apply { initialized = true }
+        val comic = getComic(slug) ?: return null
+        return comic.toSManga(baseUrl, getEpisodes().getValue(slug)).apply { initialized = true }
     }
 
     override fun getMangaUrl(manga: SManga) = "$baseUrl/comic/${manga.url}/"
@@ -54,7 +58,8 @@ abstract class SavitaBhabhiFree : KeiSource() {
         fetchChapters: Boolean,
     ): SMangaUpdate {
         val comic = getComic(manga.url)!!
-        return SMangaUpdate(comic.toSManga(baseUrl), comic.toSChapters())
+        val episode = getEpisodes().getValue(comic.slug)
+        return SMangaUpdate(comic.toSManga(baseUrl, episode), comic.toSChapters(episode))
     }
 
     override fun getChapterUrl(chapter: SChapter) = "$baseUrl/comic/${chapter.url.substringBefore('/')}/"
@@ -64,6 +69,25 @@ abstract class SavitaBhabhiFree : KeiSource() {
         return client.get(getChapterUrl(chapter), Fetch.DOCUMENT).asJsoup()
             .select("#unspliced-comic > .$language img")
             .mapIndexed { index, image -> Page(index, imageUrl = image.absUrl("src")) }
+    }
+
+    // Many comics don't give their episode number, and one gives a wrong one, but they are released in episode order
+    private suspend fun getEpisodes(): Map<String, Int> {
+        val slugs = mutableListOf<String>()
+        var page = 1
+        do {
+            val url = "$baseUrl/wp-json/wp/v2/comic".toHttpUrl().newBuilder()
+                .addQueryParameter("order", "asc")
+                .addQueryParameter("per_page", "100")
+                .addQueryParameter("page", page.toString())
+                .addQueryParameter("_fields", "slug")
+                .build()
+            // A cached list could lack a comic that was just released
+            val response = client.get(url, Fetch.XHR, CacheControl.FORCE_NETWORK)
+            val totalPages = response.header("X-WP-TotalPages")!!.toInt()
+            slugs += response.parseAs<List<SlugDto>>().map { it.slug }
+        } while (page++ < totalPages)
+        return slugs.withIndex().associate { (index, slug) -> slug to index + 1 }
     }
 
     private suspend fun getComic(slug: String): ComicDto? = getComics { addQueryParameter("slug", slug) }

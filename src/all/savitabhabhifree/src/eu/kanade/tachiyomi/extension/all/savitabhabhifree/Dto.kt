@@ -13,15 +13,15 @@ import kotlin.time.Instant
 
 @Serializable
 class ComicDto(
-    private val slug: String,
+    val slug: String,
     private val title: RenderedDto,
     private val excerpt: RenderedDto,
     @SerialName("date_gmt") private val dateGmt: String,
     @SerialName("_embedded") private val embedded: EmbeddedDto,
 ) {
-    fun toSManga(baseUrl: String) = SManga(
+    fun toSManga(baseUrl: String, episode: Int) = SManga(
         url = slug,
-        title = Parser.unescapeEntities(title.rendered, false),
+        title = "Episode $episode - ${Parser.unescapeEntities(title.rendered, false)}",
         thumbnailUrl = embedded.featuredMedia.firstOrNull()?.sourceUrl,
         status = SManga.Status.COMPLETED,
         contentRating = SManga.ContentRating.Adults,
@@ -30,16 +30,19 @@ class ComicDto(
         updateStrategy = UpdateStrategy.ONLY_FETCH_ONCE,
     )
 
-    fun toSChapters() = listOf("en" to "English", "hi" to "Hindi").map { (language, name) ->
+    fun toSChapters(episode: Int) = listOf("en" to "English", "hi" to "Hindi").map { (language, name) ->
         SChapter(
             url = "$slug/$language",
-            name = name,
-            number = null,
+            name = "Episode $episode - $name",
+            number = episode.toDouble(),
             dateUpload = Instant.tryParse("${dateGmt}Z"),
             language = language,
         )
     }
 }
+
+@Serializable
+class SlugDto(val slug: String)
 
 @Serializable
 class EmbeddedDto(
